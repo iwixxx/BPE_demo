@@ -3,13 +3,13 @@ from collections import defaultdict
 
 
 class BPETokenizer:
-    """Educational BPE tokenizer with train/encode/decode.
+    """教学型 BPE 分词器，支持训练/编码/解码。
 
-    This implementation follows classic word-level BPE:
-    - Count words by whitespace.
-    - Initialize each word as characters plus an end-of-word marker.
-    - Repeatedly merge the most frequent adjacent pair.
-    - Use a deterministic tie-breaker (lexicographic order).
+    该实现遵循经典的词级 BPE：
+    - 按空白切分统计词频。
+    - 每个词初始化为字符序列并追加词尾标记。
+    - 反复合并出现频率最高的相邻对。
+    - 采用确定性的平局处理（按字典序）。
     """
 
     def __init__(
@@ -20,18 +20,18 @@ class BPETokenizer:
         unk_token: str = "<unk>",
         pad_token: str | None = None,
     ) -> None:
-        """Create a tokenizer configuration (no training happens here).
+        """创建分词器配置（此处不进行训练）。
 
         Args:
-            vocab_size: Stop when the vocabulary size reaches this value.
-            num_merges: Stop after this many merges.
-            end_of_word: Marker to prevent merges across words.
-            unk_token: Token used for unknown symbols.
-            pad_token: Optional padding token.
+            vocab_size: 当词表大小达到该值时停止。
+            num_merges: 合并次数达到该值时停止。
+            end_of_word: 用于防止跨词合并的词尾标记。
+            unk_token: 未知符号使用的 token。
+            pad_token: 可选的 padding token。
 
         Notes:
-            `vocab_size` and `num_merges` are both optional; if both are None,
-            training will only build the initial vocabulary (no merges).
+            `vocab_size` 与 `num_merges` 都是可选的；如果二者都为 None，
+            训练只会构建初始词表（不进行合并）。
         """
         if pad_token is not None and pad_token == unk_token:
             raise ValueError("pad_token and unk_token must be different.")
@@ -42,22 +42,22 @@ class BPETokenizer:
         self.unk_token = unk_token
         self.pad_token = pad_token
 
-        # Special tokens are kept at the front of the vocabulary.
+        # 特殊 token 保持在词表最前面。
         self.special_tokens: list[str] = [unk_token]
         if pad_token is not None:
             self.special_tokens.append(pad_token)
 
-        # Merges are stored as ordered pairs: [("l", "o"), ("lo", "w"), ...]
+        # 合并规则以有序对存储：[("l", "o"), ("lo", "w"), ...]
         self.merges: list[tuple[str, str]] = []
 
-        # These are filled after training or loading.
+        # 这些在训练或加载后填充。
         self.token_to_id: dict[str, int] = {}
         self.id_to_token: list[str] = []
         self._is_trained = False
 
     @property
     def unk_id(self) -> int:
-        """Return the id for <unk>. This uses .get to stay safe if untrained."""
+        """返回 <unk> 的 id。使用 .get 可在未训练时安全返回默认值。"""
         return self.token_to_id.get(self.unk_token, 0)
 
     def train(
@@ -65,58 +65,57 @@ class BPETokenizer:
         texts: list[str] | None = None,
         text_file: str | None = None,
     ) -> "BPETokenizer":
-        """Train BPE merges and build the final token-to-id mapping.
+        """训练 BPE 合并规则并构建最终的 token->id 映射。
 
         Args:
-            texts: A list of text strings; each string may contain many words.
-            text_file: Optional path to a .txt file (one document per line).
+            texts: 文本字符串列表；每个字符串可包含多个词。
+            text_file: 可选的 .txt 文件路径（每行一个文档）。
 
         Returns:
-            self, so you can write `tokenizer = BPETokenizer(...).train(...)`.
+            返回 self，因此可以写 `tokenizer = BPETokenizer(...).train(...)`。
 
-        Edge cases:
-            - If both inputs are None, a ValueError is raised.
-            - If vocab_size is already satisfied by the initial symbols,
-              no merges are performed.
+        边界情况:
+            - 如果两个输入都为 None，会抛出 ValueError。
+            - 如果初始符号已满足 vocab_size，将不执行合并。
 
-        Complexity (rough):
-            Let W be the number of unique words and L be average word length.
-            Each merge scans all symbol sequences, so cost is ~O(num_merges * W * L).
+        复杂度（粗略）:
+            令 W 为不同词的数量，L 为平均词长。
+            每次合并都会扫描所有符号序列，总代价约为 O(num_merges * W * L)。
         """
         if texts is None and text_file is None:
             raise ValueError("Provide texts or text_file for training.")
 
         file_texts: list[str] = []
         if text_file is not None:
-            # `with open(...) as f` is a context manager that auto-closes the file.
+            # `with open(...) as f` 是上下文管理器，会在退出时自动关闭文件。
             with open(text_file, "r", encoding="utf-8") as f:
-                # List comprehension builds a new list; `if line.strip()` filters blanks.
+                # 列表推导式构建新列表；`if line.strip()` 过滤空行。
                 file_texts = [line.strip() for line in f if line.strip()]
 
         if texts is None:
             texts = []
 
-        # `list(texts)` makes a shallow copy; + concatenates two lists.
+        # `list(texts)` 创建浅拷贝；`+` 连接两个列表。
         all_texts = list(texts) + file_texts
 
         word_counts = self._count_words(all_texts)
 
-        # Build the initial vocabulary: tuple(symbols) -> count
+        # 构建初始词表：tuple(symbols) -> count
         vocab: dict[tuple[str, ...], int] = {}
         for word, count in word_counts.items():
             symbols = self._word_to_symbols(word)
-            # Tuples are hashable, so they can be dictionary keys.
+            # 元组是可哈希的，因此可以作为字典键。
             key = tuple(symbols)
             vocab[key] = vocab.get(key, 0) + count
 
-        # If vocab_size is already satisfied, we still build ids and return.
+        # 如果 vocab_size 已满足，仍然构建 id 映射并返回。
         if self.vocab_size is not None:
             symbol_count = len(self._get_symbol_set(vocab)) + len(self.special_tokens)
             if symbol_count >= self.vocab_size:
                 self._build_token_mappings(vocab)
                 return self
 
-        # Main BPE loop.
+        # BPE 主循环。
         while True:
             pair_counts = self._get_pair_counts(vocab)
             if not pair_counts:
@@ -138,25 +137,25 @@ class BPETokenizer:
         return self
 
     def encode(self, text: str) -> list[int]:
-        """Encode a text into token ids.
+        """将文本编码为 token id。
 
-        This uses simple whitespace splitting, then applies merges in order.
+        先用空白切分，再按顺序应用合并规则。
 
         Args:
-            text: Input string.
+            text: 输入字符串。
 
         Returns:
-            List of token ids (ints).
+            token id 列表（int）。
 
         Notes:
-            Unknown symbols fall back to <unk>.
+            未知符号回退到 <unk>。
         """
         if not self._is_trained:
             raise ValueError("Tokenizer is not trained or loaded.")
 
         token_ids: list[int] = []
         for word in text.split():
-            # For each word, apply all merges to get final symbols.
+            # 对每个词应用所有合并规则得到最终符号序列。
             for token in self._encode_word(word):
                 token_id = self.token_to_id.get(token, self.unk_id)
                 token_ids.append(token_id)
@@ -164,17 +163,17 @@ class BPETokenizer:
         return token_ids
 
     def decode(self, token_ids: list[int]) -> str:
-        """Decode token ids back into a string.
+        """将 token id 解码回字符串。
 
         Args:
-            token_ids: List of integer ids.
+            token_ids: 整数 id 列表。
 
         Returns:
-            A decoded string. If <unk> appears, it is preserved as its own word.
+            解码后的字符串。如果出现 <unk>，会保留为独立的词。
 
         Notes:
-            This "basic" decode reconstructs word boundaries using end_of_word.
-            If unknown symbols appear, the output may differ from the original.
+            该“基础版”解码通过 end_of_word 重建词边界。
+            若出现未知符号，输出可能与原文不同。
         """
         if not self._is_trained:
             raise ValueError("Tokenizer is not trained or loaded.")
@@ -198,7 +197,7 @@ class BPETokenizer:
                 continue
 
             if token.endswith(self.end_of_word):
-                # Negative slicing removes the end-of-word marker.
+                # 负索引用于去掉词尾标记。
                 piece = token[: -len(self.end_of_word)]
                 current_word += piece
                 words.append(current_word)
@@ -212,7 +211,7 @@ class BPETokenizer:
         return " ".join(words)
 
     def save(self, path: str) -> None:
-        """Save the trained tokenizer to a JSON file."""
+        """将训练好的分词器保存为 JSON 文件。"""
         if not self._is_trained:
             raise ValueError("Train or load a tokenizer before saving.")
 
@@ -222,7 +221,7 @@ class BPETokenizer:
             "end_of_word": self.end_of_word,
             "unk_token": self.unk_token,
             "pad_token": self.pad_token,
-            # JSON does not know tuples, so we store pairs as lists.
+            # JSON 不支持元组，因此将 pair 以列表保存。
             "merges": [list(pair) for pair in self.merges],
             "id_to_token": self.id_to_token,
         }
@@ -232,7 +231,7 @@ class BPETokenizer:
 
     @classmethod
     def load(cls, path: str) -> "BPETokenizer":
-        """Load a tokenizer saved by `save`."""
+        """加载由 `save` 保存的分词器。"""
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
@@ -246,7 +245,7 @@ class BPETokenizer:
 
         tokenizer.merges = [tuple(pair) for pair in data["merges"]]
         tokenizer.id_to_token = list(data["id_to_token"])
-        # Dict comprehension uses enumerate to map token -> id.
+        # 字典推导式配合 enumerate 构建 token -> id 映射。
         tokenizer.token_to_id = {
             token: i for i, token in enumerate(tokenizer.id_to_token)
         }
@@ -254,23 +253,23 @@ class BPETokenizer:
         return tokenizer
 
     def _count_words(self, texts: list[str]) -> dict[str, int]:
-        """Count word frequencies using whitespace splitting."""
+        """使用空白切分统计词频。"""
         word_counts: dict[str, int] = {}
         for text in texts:
-            # str.split() without arguments splits on any whitespace.
+            # 不带参数的 str.split() 会按任意空白切分。
             for word in text.split():
                 word_counts[word] = word_counts.get(word, 0) + 1
         return word_counts
 
     def _word_to_symbols(self, word: str) -> list[str]:
-        """Split a word into characters plus end-of-word."""
-        # list(word) turns a string into a list of single-character strings.
+        """把词切成字符并追加词尾标记。"""
+        # list(word) 会把字符串变成单字符字符串列表。
         return list(word) + [self.end_of_word]
 
     def _get_pair_counts(
         self, vocab: dict[tuple[str, ...], int]
     ) -> dict[tuple[str, str], int]:
-        """Count adjacent symbol pairs, weighted by word frequency."""
+        """统计相邻符号对的频次，并按词频加权。"""
         pair_counts: dict[tuple[str, str], int] = defaultdict(int)
         for symbols, count in vocab.items():
             for i in range(len(symbols) - 1):
@@ -281,23 +280,23 @@ class BPETokenizer:
     def _select_best_pair(
         self, pair_counts: dict[tuple[str, str], int]
     ) -> tuple[str, str]:
-        """Pick the most frequent pair (tie-break by lexicographic order)."""
+        """选择频次最高的符号对（并列按字典序）。"""
         max_count = max(pair_counts.values())
-        # List comprehension selects only the pairs with the max count.
+        # 列表推导式只保留达到最大计数的 pair。
         best_pairs = [pair for pair, count in pair_counts.items() if count == max_count]
         return min(best_pairs)
 
     def _merge_vocab(
         self, pair: tuple[str, str], vocab: dict[tuple[str, ...], int]
     ) -> dict[tuple[str, ...], int]:
-        """Merge a pair across the entire vocab and return a new vocab."""
+        """在整个词表上合并该 pair，并返回新词表。"""
         merged_symbol = "".join(pair)
         new_vocab: dict[tuple[str, ...], int] = {}
 
         for symbols, count in vocab.items():
             new_symbols: list[str] = []
             i = 0
-            # A while-loop gives explicit control over the index.
+            # while 循环能显式控制索引。
             while i < len(symbols):
                 if (
                     i < len(symbols) - 1
@@ -316,23 +315,23 @@ class BPETokenizer:
         return new_vocab
 
     def _get_symbol_set(self, vocab: dict[tuple[str, ...], int]) -> set[str]:
-        """Return the set of all symbols in the vocab."""
+        """返回词表中所有符号的集合。"""
         symbols: set[str] = set()
         for word_symbols in vocab:
             symbols.update(word_symbols)
         return symbols
 
     def _build_token_mappings(self, vocab: dict[tuple[str, ...], int]) -> None:
-        """Build token_to_id and id_to_token from the final vocab."""
+        """从最终词表构建 token_to_id 与 id_to_token。"""
         symbols = self._get_symbol_set(vocab)
-        # Remove special tokens if they appear, to avoid duplicates.
+        # 如特殊 token 已出现，先移除以避免重复。
         symbols = symbols.difference(self.special_tokens)
 
         sorted_symbols = sorted(symbols)
-        # List concatenation keeps special tokens at the front.
+        # 列表拼接把特殊 token 放在最前面。
         self.id_to_token = list(self.special_tokens) + sorted_symbols
 
-        # Dict comprehension + enumerate builds token -> id mapping.
+        # 字典推导式 + enumerate 构建 token -> id 映射。
         self.token_to_id = {
             token: i for i, token in enumerate(self.id_to_token)
         }
@@ -341,7 +340,7 @@ class BPETokenizer:
     def _merge_symbols_once(
         self, symbols: list[str], pair: tuple[str, str]
     ) -> list[str]:
-        """Apply a single merge pair to one symbol list."""
+        """对单个符号列表应用一次合并。"""
         merged_symbol = "".join(pair)
         new_symbols: list[str] = []
         i = 0
@@ -359,7 +358,7 @@ class BPETokenizer:
         return new_symbols
 
     def _encode_word(self, word: str) -> list[str]:
-        """Apply all merges to one word and return the final symbol list."""
+        """对一个词应用全部合并并返回最终符号列表。"""
         symbols = self._word_to_symbols(word)
         for pair in self.merges:
             symbols = self._merge_symbols_once(symbols, pair)

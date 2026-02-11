@@ -4,10 +4,9 @@ from .tokenizer import BPETokenizer
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Create the CLI argument parser.
+    """创建 CLI 参数解析器。
 
-    argparse builds a tree of commands and options for us, so we do not need
-    to parse sys.argv by hand.
+    argparse 会为我们构建命令和选项的树状结构，因此无需手动解析 sys.argv。
     """
     parser = argparse.ArgumentParser(description="Educational BPE tokenizer CLI")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -39,7 +38,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
-    """Entry point for the CLI."""
+    """CLI 的入口函数。"""
     parser = build_parser()
     args = parser.parse_args()
 

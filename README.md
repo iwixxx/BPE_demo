@@ -1,22 +1,21 @@
-﻿# Educational BPE Tokenizer (CS336)
+﻿# 教学版 BPE 分词器 (CS336)
 
-This repo contains a small, readable Byte Pair Encoding (BPE) tokenizer. It is
-classic word-level BPE (not SentencePiece or WordPiece).
+这个仓库包含一个小而清晰的 Byte Pair Encoding (BPE) 分词器，实现经典的词级 BPE（非 SentencePiece/WordPiece）。
 
-Key choices
-- Training uses whitespace splitting for word counts.
-- Each word is initialized as characters plus an end-of-word marker `</w>`.
-- Merge tie-breaker is deterministic: lexicographic order of the pair.
-- Unknown symbols fall back to `<unk>` during encoding.
+关键设计
+- 训练按空白切分统计词频。
+- 每个词初始化为字符序列并追加词尾标记 `</w>`。
+- 合并平局采用确定性：pair 按字典序。
+- 编码时未知符号回退到 `<unk>`。
 
-## Quick Start (Python)
+## 快速开始（Python）
 
 ```python
 from bpe_tokenizer.tokenizer import BPETokenizer
 
 texts = ["low lower newest widest"]
 
-# Train with a small number of merges.
+# 用少量合并进行训练。
 tok = BPETokenizer(num_merges=10)
 tok.train(texts=texts)
 
@@ -25,9 +24,9 @@ print(ids)
 print(tok.decode(ids))
 ```
 
-## CLI
+## 命令行
 
-Train and save a model:
+训练并保存模型：
 
 ```bash
 python -m bpe_tokenizer.cli train \
@@ -36,25 +35,24 @@ python -m bpe_tokenizer.cli train \
   --model-out model.json
 ```
 
-Encode text:
+编码文本：
 
 ```bash
 python -m bpe_tokenizer.cli encode --model model.json --text "lower newest"
 ```
 
-Decode token ids:
+解码 token id：
 
 ```bash
 python -m bpe_tokenizer.cli decode --model model.json --ids 1 2 3 4
 ```
 
-## Notes on Decode
+## 解码说明
 
-- `decode(encode(x))` is designed to reconstruct the original text when all
-  symbols are known and the whitespace split is preserved.
-- If unknown symbols occur, `<unk>` will appear as its own word in the output.
+- `decode(encode(x))` 设计为在所有符号可识别且空白切分一致时，重建原文本。
+- 若出现未知符号，输出中会出现 `<unk>` 作为独立词。
 
-## Tests
+## 测试
 
 ```bash
 python -m pytest -q
