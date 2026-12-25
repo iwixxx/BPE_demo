@@ -1,5 +1,7 @@
 ﻿# 教学版 BPE 分词器 (CS336)
 
+[English](README.en.md) · **简体中文**
+
 这个仓库包含一个小而清晰的 Byte Pair Encoding (BPE) 分词器，实现经典的词级 BPE（非 SentencePiece/WordPiece）。
 
 关键设计
